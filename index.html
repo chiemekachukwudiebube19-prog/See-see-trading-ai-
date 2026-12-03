@@ -52,4 +52,10 @@
   </main>
 <script src="app.js"></script>
 <script src="auth.js"></script>
+  <script>
+document.getElementById('authMessage').textContent =
+'URL: ' + !!window.SEESEE_SUPABASE_URL +
+' | KEY: ' + !!window.SEESEE_SUPABASE_PUBLISHABLE_KEY +
+' | LIBRARY: ' + !!window.supabase?.createClient;
+  </script>
 </body></html>
