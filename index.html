@@ -58,4 +58,42 @@ document.getElementById('authMessage').textContent =
 ' | KEY: ' + !!window.SEESEE_SUPABASE_PUBLISHABLE_KEY +
 ' | LIBRARY: ' + !!window.supabase?.createClient;
   </script>
+  <script>
+document.getElementById('resendConfirmation')?.remove();
+
+const resendBtn = document.createElement('button');
+resendBtn.id = 'resendConfirmation';
+resendBtn.type = 'button';
+resendBtn.textContent = 'Resend confirmation email';
+resendBtn.className = 'text-button';
+
+document.getElementById('forgotPassword').after(resendBtn);
+
+resendBtn.onclick = async () => {
+  const email = document.getElementById('authEmail').value.trim();
+  const message = document.getElementById('authMessage');
+
+  if (!email) {
+    message.textContent = 'Enter your registered email first.';
+    return;
+  }
+
+  const client = window.supabase.createClient(
+    window.SEESEE_SUPABASE_URL,
+    window.SEESEE_SUPABASE_PUBLISHABLE_KEY
+  );
+
+  const { error } = await client.auth.resend({
+    type: 'signup',
+    email,
+    options: {
+      emailRedirectTo: window.location.origin
+    }
+  });
+
+  message.textContent = error
+    ? error.message
+    : 'A new confirmation email has been requested. Check your inbox.';
+};
+  </script>
 </body></html>
