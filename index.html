@@ -5,8 +5,8 @@
   <meta name="theme-color" content="#0b1220"><meta name="description" content="See See Trading AI — automated Forex and Crypto demo trading simulator">
   <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
   <title>See See Trading AI v0.5 — Public Beta</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
-  <script src="supabase-config.js"></scrip>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
 </head>
 <body>
   <header class="topbar"><div class="brand"><div class="logo">S</div><div><strong>See See <span>Trading AI</span></strong><small>Multi-timeframe automated paper trading</small></div></div><div class="top-actions"><span class="demo-pill"><i></i> DEMO MODE</span><button id="accountBtn" class="ghost">Sign in / Register</button><button id="resetBtn" class="ghost">New $10k session</button></div></header>
@@ -28,7 +28,7 @@
       <small class="auth-disclaimer">Never enter your broker password here. Broker authorization will happen separately through each broker.</small>
     </div>
   </section>
-  <main class="wrap">
+  < class="wrap">
     <section class="hero"><div><p class="eyebrow">YOUR TRADING COMMAND CENTRE</p><h1>Trade smarter.<br><em>Test safely first.</em></h1><p class="muted">Connect live Forex/Crypto market data, test automated paper trades and review every decision — without risking real money.</p></div><div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><div class="chart-lines">⌁⌁⌁⌁⌁</div><div class="hero-tag">PAPER TRADING <b>● ACTIVE</b></div></div></section>
     <section class="stats"><article class="stat"><span>Virtual balance</span><strong id="balance">$10,000.00</strong><small>Fresh $10,000 v0.4 session · previous closed history retained</small></article><article class="stat"><span>Equity</span><strong id="equity">$10,000.00</strong><small>Balance + open P/L</small></article><article class="stat"><span>Today's P/L</span><strong id="todayPnl">$0.00</strong><small>Closed demo trades</small></article><article class="stat"><span>Win rate</span><strong id="winRate">—</strong><small id="tradeCount">No closed trades</small></article></section>
     <section class="grid">
@@ -49,5 +49,7 @@
     <section class="panel positions-panel"><div class="panel-head"><div><p class="eyebrow">YOUR ACCOUNT</p><h2>Open positions</h2></div><span class="count" id="openCount">0 open</span></div><div class="table-wrap"><table><thead><tr><th>Pair</th><th>Side</th><th>Entry</th><th>Current</th><th>Stop loss</th><th>Take profit</th><th>Unrealised P/L</th><th></th></tr></thead><tbody id="positionsBody"><tr><td colspan="8" class="empty">No open positions. Analyse a market or place a demo trade.</td></tr></tbody></table></div></section>
     <section class="panel history-panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Trade history</h2></div><button id="exportBtn" class="ghost">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>Closed</th><th>Pair</th><th>Side</th><th>Entry</th><th>Exit</th><th>Result</th><th>Reason</th></tr></thead><tbody id="historyBody"><tr><td colspan="7" class="empty">Your completed demo trades will appear here.</td></tr></tbody></table></div></section>
     <footer><span>See See Trading AI · v0.5 foundation</span><span>Demo preview · Broker execution disabled</span></footer>
-  </main><script src="app.js"></script><script src="auth.js"></script>
+  </main>
+<script src="app.js"></script>
+<script src="auth.js"></script>
 </body></html>
