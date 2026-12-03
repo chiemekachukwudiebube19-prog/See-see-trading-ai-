@@ -1,10 +1,10 @@
-'use strict';
+' strict';
 
 /*
  * See See Trading AI v0.4
  * Rule-based automated PAPER trader. This is not a trained AI and never sends broker orders.
  * Crypto market data: public Binance REST polling (compatible with restricted mobile networks).
- * Forex market data: Twelve Data API key supplied by the user.
+ * Fuseorex market data: Twelve Data API key supplied by the user.
  */
 const START_BALANCE = 10000;
 const DAILY_LOSS_LIMIT_CASH = 1000; // User-confirmed $1,000 per local calendar day.
@@ -348,31 +348,95 @@ function connectCrypto(){
     if(document.visibilityState==='visible')refreshCrypto(false);
   },15000);
 }
-async function fetchTwelve(symbol,interval,key){
-  const url=`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${interval}&outputsize=120&apikey=${encodeURIComponent(key)}`;
-  const r=await fetch(url);if(!r.ok)throw new Error('Twelve Data HTTP '+r.status);
-  const data=await r.json();if(data.status==='error'||!Array.isArray(data.values))throw new Error(data.message||'Twelve Data did not return candles');
-  return data.values.reverse().map(x=>({t:Date.parse(x.datetime),o:+x.open,h:+x.high,l:+x.low,c:+x.close,v:+(x.volume||0)}));
-}
-async function refreshForex(initial=false){
-  const key=$('forexApiKey').value.trim();
-  const fx=markets.filter(m=>m.cls==='Forex');
-  if(!key){fx.forEach(m=>feedStatus[m.symbol]='Forex needs a Twelve Data API key');renderAll();return;}
-  for(const m of fx){
-    try{
-      const one=await fetchTwelve(m.provider,'1min',key);
-      setCandles(m.symbol,'1m',one);feedStatus[m.symbol]='Twelve Data Forex feed';lastFeedUpdate[m.symbol]=Date.now();
-      if(initial||!state.candles[m.symbol]?.['15m']?.length||new Date().getMinutes()%15===0){
-        const f15=await fetchTwelve(m.provider,'15min',key);setCandles(m.symbol,'15m',f15);
-      }
-      if(initial||!state.candles[m.symbol]?.['1h']?.length||new Date().getMinutes()===0){
-        const f1h=await fetchTwelve(m.provider,'1h',key);setCandles(m.symbol,'1h',f1h);
-      }
-      processMarketUpdate(m.symbol);
-    }catch(e){feedStatus[m.symbol]='Forex feed error: '+e.message;}
+
+async function fetchTwelve(symbol, interval) {
+  const client = window.SEESEE_SUPABASE_CLIENT;
+
+  if (!client) {
+    throw new Error("Please sign in before loading forex data.");
   }
+
+  const { data: sessionData, error: sessionError } =
+    await client.auth.getSession();
+
+  if (sessionError || !sessionData.session) {
+    throw new Error("Your login session has expired. Please sign in again.");
+  }
+
+  const url = new URL(
+    `${window.SEESEE_SUPABASE_URL}/functions/v1/market-data`
+  );
+
+  url.searchParams.set("symbol", symbol);
+  url.searchParams.set("interval", interval);
+
+  const response = await fetch(url, {
+    headers: {
+      "Authorization": `Bearer ${sessionData.session.access_token}`,
+      "apikey": window.SEESEE_SUPABASE_PUBLISHABLE_KEY
+    }
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.error || "Market data request failed.");
+  }
+
+  if (!Array.isArray(data.values)) {
+    throw new Error("Twelve Data did not return candles.");
+  }
+
+  return data.values.reverse().map(x => ({
+    t: Date.parse(x.datetime),
+    o: +x.open,
+    h: +x.high,
+    l: +x.low,
+    c: +x.close,
+    v: +(x.volume || 0)
+  }));
+}
+
+
+async function refreshForex(initial = false) {
+  const fx = markets.filter(m => m.cls === 'Forex');
+
+  for (const m of fx) {
+    try {
+      const one = await fetchTwelve(m.provider, '1min');
+
+      setCandles(m.symbol, '1m', one);
+      feedStatus[m.symbol] = 'Secure Twelve Data Forex feed';
+      lastFeedUpdate[m.symbol] = Date.now();
+
+      if (
+        initial ||
+        !state.candles[m.symbol]?.['15m']?.length ||
+        new Date().getMinutes() % 15 === 0
+      ) {
+        const f15 = await fetchTwelve(m.provider, '15min');
+        setCandles(m.symbol, '15m', f15);
+      }
+
+      if (
+        initial ||
+        !state.candles[m.symbol]?.['1h']?.length ||
+        new Date().getMinutes() === 0
+      ) {
+        const f1h = await fetchTwelve(m.provider, '1h');
+        setCandles(m.symbol, '1h', f1h);
+      }
+
+      processMarketUpdate(m.symbol);
+
+    } catch (e) {
+      feedStatus[m.symbol] = 'Forex feed error: ' + e.message;
+    }
+  }
+
   renderAll();
 }
+
 function updateDailyLimitUi(){
   const select=$('dailyLimit');if(select)select.value='10';
   const note=document.createElement('small');note.id='dailyRiskLabel';note.className='hint';
@@ -389,7 +453,7 @@ function newDemoSession(){
   for(const p of [...state.positions])closePosition(p.id,'Closed at fresh-session reset',currentPrice(p.symbol));
   state.balance=START_BALANCE;state.sessionStartedAt=new Date().toISOString();state.dailyLockedDate=null;state.lastEntry={};
   $('autoToggle').checked=false;stopAuto();persist();renderAll();toast('Fresh $10,000 demo session started; all closed-trade history preserved.');
-}
+x}
 
 // UI wiring
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
@@ -405,12 +469,6 @@ $('autoToggle').addEventListener('change',e=>e.target.checked?startAuto():(stopA
 $('dailyLimit').addEventListener('change',()=>{toast('Daily loss limit is fixed at $1,000 for this build.');updateDailyLimitUi();});
 $('resetBtn').textContent='New $10k session';$('resetBtn').addEventListener('click',newDemoSession);
 $('exportBtn').addEventListener('click',exportHistory);
-$('saveApiKey').addEventListener('click',()=>{
-  const key=$('forexApiKey').value.trim();if(key)localStorage.setItem('seeSeeTwelveDataKey',key);
-  else localStorage.removeItem('seeSeeTwelveDataKey');
-  toast(key?'Forex API key saved in this browser.':'Forex API key cleared.');refreshForex(true);
-});
-$('forexApiKey').value=localStorage.getItem('seeSeeTwelveDataKey')||'';
 updateDailyLimitUi();
 persist();renderAll();
 if(migrated)toast('v0.4 started with $10,000. Previous closed trade history was migrated; old open positions were archived.');

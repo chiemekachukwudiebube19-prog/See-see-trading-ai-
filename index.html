@@ -37,11 +37,8 @@
       <div class="feed-setup">
         <b>Market data connections</b>
         <small>Crypto uses public Binance market data. Forex requires your own Twelve Data API key. This build places virtual demo orders only.</small>
-        <div class="feed-key-row">
-          <input id="forexApiKey" type="password" autocomplete="off" placeholder="Twelve Data API key (Forex)" aria-label="Twelve Data API key">
-          <button id="saveApiKey" class="ghost" type="button">Save key</button>
-        </div>
-        <div class="feed-status" id="feedStatus">Connecting to public Crypto feed. Forex is waiting for an API key.</div>
+        < class="feed-key-row">
+        <div class="feed-status" id="feedStatus">Connecting to secure market data feeds...</div>
       </div>
       <div class="automation-status" id="automationStatus">Auto-trading is OFF. The bot will only enter when market data is fresh and strategy filters agree.</div>
 <label class="field-label" for="marketSelect">Trading pair</label><select id="marketSelect"></select><div class="two-fields"><div><label class="field-label" for="risk">Risk per trade</label><select id="risk"><option value="0.25">0.25%</option><option value="0.5" selected>0.5%</option><option value="1">1%</option></select></div><div><label class="field-label" for="maxTrades">Max open trades</label><select id="maxTrades"><option>1</option><option selected>3</option><option>5</option></select></div></div><div class="two-fields"><div><label class="field-label" for="dailyLimit">Daily loss limit</label><select id="dailyLimit"><option value="10" selected>10% ($1,000)</option></select></div><div><label class="field-label" for="minConfidence">Minimum signal score</label><select id="minConfidence"><option value="55">55%</option><option value="60">60%</option><option value="65" selected>65%</option><option value="70">70%</option></select></div></div><div class="toggle-row"><div><b>Auto-trading</b><small>Allow strategy to open demo positions</small></div><label class="switch"><input id="autoToggle" type="checkbox"><span></span></label></div><button id="analyzeBtn" class="primary">Analyse market</button><div id="signal" class="signal"><span class="signal-dot"></span><div><b>Waiting for analysis</b><small>Run an analysis to view the latest strategy signal.</small></div></div><div class="manual-actions"><button id="buyBtn" class="buy">Buy demo</button><button id="sellBtn" class="sell">Sell demo</button></div><p class="hint">Rule-based multi-timeframe strategy: EMA trend, RSI, ADX and volatility filters. The bot may choose HOLD. Scores are setup filters, not win probabilities. Demo orders only.</p></article>
@@ -50,14 +47,14 @@
     <section class="panel history-panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Trade history</h2></div><button id="exportBtn" class="ghost">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>Closed</th><th>Pair</th><th>Side</th><th>Entry</th><th>Exit</th><th>Result</th><th>Reason</th></tr></thead><tbody id="historyBody"><tr><td colspan="7" class="empty">Your completed demo trades will appear here.</td></tr></tbody></table></div></section>
     <footer><span>See See Trading AI · v0.5 foundation</span><span>Demo preview · Broker execution disabled</span></footer>
   </main>
-<script src="app.js"></script>
 <script src="auth.js"></script>
+<script src="app.js"></script>
   <script>
 document.getElementById('authMessage').textContent =
 'URL: ' + !!window.SEESEE_SUPABASE_URL +
 ' | KEY: ' + !!window.SEESEE_SUPABASE_PUBLISHABLE_KEY +
 ' | LIBRARY: ' + !!window.supabase?.createClient;
-  </script>
+  </scrip>
   <script>
 document.getElementById('resendConfirmation')?.remove();
 
@@ -95,5 +92,5 @@ resendBtn.onclick = async () => {
     ? error.message
     : 'A new confirmation email has been requested. Check your inbox.';
 };
-  </script>
+  </scrip>
 </body></html>

@@ -5,6 +5,7 @@
   let mode = 'signup';
   const configured = !!(window.SEESEE_SUPABASE_URL && window.SEESEE_SUPABASE_PUBLISHABLE_KEY && window.supabase?.createClient);
   const client = configured ? window.supabase.createClient(window.SEESEE_SUPABASE_URL, window.SEESEE_SUPABASE_PUBLISHABLE_KEY) : null;
+  window.SEESEE_SUPABASE_CLIENT = client;
   const msg = (text, good=false) => { $('authMessage').textContent=text; $('authMessage').style.color=good?'#7ce5c1':'#ffd58b'; };
   const setMode = next => {
     mode=next;
