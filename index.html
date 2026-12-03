@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220"><meta name="description" content="See See Trading AI — automated Forex and Crypto demo trading simulator">
+  <link rel="manifest" href="manifest.webmanifest"><link rel="stylesheet" href="styles.css">
+  <title>See See Trading AI v0.5 — Public Beta</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+</head>
+<body>
+  <header class="topbar"><div class="brand"><div class="logo">S</div><div><strong>See See <span>Trading AI</span></strong><small>Multi-timeframe automated paper trading</small></div></div><div class="top-actions"><span class="demo-pill"><i></i> DEMO MODE</span><button id="accountBtn" class="ghost">Sign in / Register</button><button id="resetBtn" class="ghost">New $10k session</button></div></header>
+  <section id="authGate" class="auth-gate" aria-labelledby="authTitle">
+    <div class="auth-card">
+      <div class="auth-brand"><div class="logo">S</div><div><b>See See Trading AI</b><small>One account. Your trading workspace.</small></div></div>
+      <div class="auth-tabs"><button type="button" class="auth-tab active" data-auth-mode="signup">Create account</button><button type="button" class="auth-tab" data-auth-mode="signin">Sign in</button></div>
+      <h1 id="authTitle">Join See See Trading AI</h1>
+      <p class="auth-copy">Create your account to prepare your personal trading workspace. Live broker trading is not enabled in this beta.</p>
+      <form id="authForm">
+        <label id="nameWrap" class="auth-field">Full name<input id="authName" autocomplete="name" placeholder="Your full name"></label>
+        <label class="auth-field">Email address<input id="authEmail" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label class="auth-field">Password<input id="authPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="At least 8 characters"></label>
+        <button id="authSubmit" class="primary" type="submit">Create account</button>
+      </form>
+      <button id="forgotPassword" class="text-button" type="button">Forgot password?</button>
+      <p id="authMessage" class="auth-message" role="status">Account service needs your Supabase project settings before registration can be activated.</p>
+      <button id="previewDemo" class="text-button" type="button">Continue in local demo preview</button>
+      <small class="auth-disclaimer">Never enter your broker password here. Broker authorization will happen separately through each broker.</small>
+    </div>
+  </section>
+  <main class="wrap">
+    <section class="hero"><div><p class="eyebrow">YOUR TRADING COMMAND CENTRE</p><h1>Trade smarter.<br><em>Test safely first.</em></h1><p class="muted">Connect live Forex/Crypto market data, test automated paper trades and review every decision — without risking real money.</p></div><div class="hero-art"><div class="orb orb1"></div><div class="orb orb2"></div><div class="chart-lines">⌁⌁⌁⌁⌁</div><div class="hero-tag">PAPER TRADING <b>● ACTIVE</b></div></div></section>
+    <section class="stats"><article class="stat"><span>Virtual balance</span><strong id="balance">$10,000.00</strong><small>Fresh $10,000 v0.4 session · previous closed history retained</small></article><article class="stat"><span>Equity</span><strong id="equity">$10,000.00</strong><small>Balance + open P/L</small></article><article class="stat"><span>Today's P/L</span><strong id="todayPnl">$0.00</strong><small>Closed demo trades</small></article><article class="stat"><span>Win rate</span><strong id="winRate">—</strong><small id="tradeCount">No closed trades</small></article></section>
+    <section class="grid">
+      <article class="panel market-panel"><div class="panel-head"><div><p class="eyebrow">MARKET WATCH</p><h2>Market prices</h2></div><span class="live"><i></i> FEED STATUS</span></div><div class="market-tabs"><button class="tab active" data-class="Forex">Forex</button><button class="tab" data-class="Crypto">Crypto</button></div><div id="marketList" class="market-list"></div><div class="chart-box"><div class="chart-head"><div><span class="muted tiny">SELECTED MARKET</span><h3 id="chartName">EUR/USD</h3></div><div class="price-block"><strong id="chartPrice">1.08420</strong><small id="chartChange">+0.00%</small></div></div><canvas id="priceChart" height="150"></canvas><div class="chart-foot"><span id="feedLabel">Waiting for market feed</span><span id="lastUpdate">No update yet</span></div></div></article>
+      <article class="panel control-panel"><div class="panel-head"><div><p class="eyebrow">AUTOMATION</p><h2>Strategy controls</h2></div><span class="mode">RULE ENGINE V0.4</span></div><div class="notice"><b>DEMO ENVIRONMENT ONLY</b><span>External market data with simulated fills and virtual orders. No broker connection or real-money execution.</span></div>
+      <div class="feed-setup">
+        <b>Market data connections</b>
+        <small>Crypto uses public Binance market data. Forex requires your own Twelve Data API key. This build places virtual demo orders only.</small>
+        <div class="feed-key-row">
+          <input id="forexApiKey" type="password" autocomplete="off" placeholder="Twelve Data API key (Forex)" aria-label="Twelve Data API key">
+          <button id="saveApiKey" class="ghost" type="button">Save key</button>
+        </div>
+        <div class="feed-status" id="feedStatus">Connecting to public Crypto feed. Forex is waiting for an API key.</div>
+      </div>
+      <div class="automation-status" id="automationStatus">Auto-trading is OFF. The bot will only enter when market data is fresh and strategy filters agree.</div>
+<label class="field-label" for="marketSelect">Trading pair</label><select id="marketSelect"></select><div class="two-fields"><div><label class="field-label" for="risk">Risk per trade</label><select id="risk"><option value="0.25">0.25%</option><option value="0.5" selected>0.5%</option><option value="1">1%</option></select></div><div><label class="field-label" for="maxTrades">Max open trades</label><select id="maxTrades"><option>1</option><option selected>3</option><option>5</option></select></div></div><div class="two-fields"><div><label class="field-label" for="dailyLimit">Daily loss limit</label><select id="dailyLimit"><option value="10" selected>10% ($1,000)</option></select></div><div><label class="field-label" for="minConfidence">Minimum signal score</label><select id="minConfidence"><option value="55">55%</option><option value="60">60%</option><option value="65" selected>65%</option><option value="70">70%</option></select></div></div><div class="toggle-row"><div><b>Auto-trading</b><small>Allow strategy to open demo positions</small></div><label class="switch"><input id="autoToggle" type="checkbox"><span></span></label></div><button id="analyzeBtn" class="primary">Analyse market</button><div id="signal" class="signal"><span class="signal-dot"></span><div><b>Waiting for analysis</b><small>Run an analysis to view the latest strategy signal.</small></div></div><div class="manual-actions"><button id="buyBtn" class="buy">Buy demo</button><button id="sellBtn" class="sell">Sell demo</button></div><p class="hint">Rule-based multi-timeframe strategy: EMA trend, RSI, ADX and volatility filters. The bot may choose HOLD. Scores are setup filters, not win probabilities. Demo orders only.</p></article>
+    </section>
+    <section class="panel positions-panel"><div class="panel-head"><div><p class="eyebrow">YOUR ACCOUNT</p><h2>Open positions</h2></div><span class="count" id="openCount">0 open</span></div><div class="table-wrap"><table><thead><tr><th>Pair</th><th>Side</th><th>Entry</th><th>Current</th><th>Stop loss</th><th>Take profit</th><th>Unrealised P/L</th><th></th></tr></thead><tbody id="positionsBody"><tr><td colspan="8" class="empty">No open positions. Analyse a market or place a demo trade.</td></tr></tbody></table></div></section>
+    <section class="panel history-panel"><div class="panel-head"><div><p class="eyebrow">PERFORMANCE</p><h2>Trade history</h2></div><button id="exportBtn" class="ghost">Export CSV</button></div><div class="table-wrap"><table><thead><tr><th>Closed</th><th>Pair</th><th>Side</th><th>Entry</th><th>Exit</th><th>Result</th><th>Reason</th></tr></thead><tbody id="historyBody"><tr><td colspan="7" class="empty">Your completed demo trades will appear here.</td></tr></tbody></table></div></section>
+    <footer><span>See See Trading AI · v0.5 foundation</span><span>Demo preview · Broker execution disabled</span></footer>
+  </main><script src="app.js"></script><script src="auth.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  window.SEESEE_SUPABASE_URL = "https://vefbcjonlrayjgpmdajc.supabase.co";
+  window.SEESEE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_xJYa7o22PMEVBQxqhcG5_g_Agnt2GIy";
+</script>
+</body></html>

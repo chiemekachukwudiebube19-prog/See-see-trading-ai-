@@ -1,0 +1,11 @@
+{
+  "name": "See See Trading AI",
+  "short_name": "See See AI",
+  "description": "Automated Forex and Crypto paper trading simulator",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1220",
+  "theme_color": "#0b1220",
+  "orientation": "any",
+  "icons": []
+}
