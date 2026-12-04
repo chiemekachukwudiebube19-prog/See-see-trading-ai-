@@ -240,18 +240,17 @@
       return window.SEESEE_AUTH_SESSION;
     });
 
-    let initialUserId = null;
-    window.SEESEE_AUTH_READY.then(session => {
-      initialUserId = session?.user?.id || null;
-    });
-
     client.auth.onAuthStateChange((event, session) => {
-      const nextUserId = session?.user?.id || null;
-      window.SEESEE_AUTH_SESSION = session || null;
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        if (nextUserId !== initialUserId) location.reload();
-      }
-    });
+  window.SEESEE_AUTH_SESSION = session || null;
+
+  if (session?.user) {
+    $('accountBtn').textContent = 'My account';
+    hideGate();
+  } else {
+    $('accountBtn').textContent = 'Sign in / Register';
+    showGate();
+  }
+});
   } else {
     window.SEESEE_AUTH_READY = Promise.resolve(null);
     showGate();
