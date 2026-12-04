@@ -27,7 +27,7 @@
 5. The app migrates v0.3/v0.2 history from browser local storage on the same device and browser. Deploying a new site does not transfer local storage between devices or browsers.
 
 ## Forex feed
-Create a Twelve Data account, obtain an API key, enter it in the dashboard, and save it. The app requests 1-minute, 15-minute and 1-hour candle series. Provider rate limits may require a paid plan or fewer enabled Forex symbols.
+The platform owner stores the Twelve Data key in Supabase Edge Function Secrets as `TWELVE_DATA_API_KEY`. Signed-in users request candles through the authenticated `market-data` Edge Function. Never place the provider key in frontend code or the browser's local storage.
 
 ## Testing checklist
 - Verify Binance feed status and candle timestamps.
@@ -45,7 +45,7 @@ Create a Twelve Data account, obtain an API key, enter it in the dashboard, and 
 
 ## v0.5 public platform foundation
 - Adds a registration/sign-in/password-reset interface using Supabase Auth when configured.
-- Adds Supabase SQL schema for user profiles, individual $10,000 demo accounts, trade history, and broker connection metadata with Row Level Security.
+- Adds Supabase SQL schema for user profiles, individual $10,000 demo accounts, trade history, broker connection metadata, and per-user demo state with Row Level Security.
 - Adds broker integration architecture notes for Deriv OAuth, Binance user-authorized API access, and OANDA.
 - Existing browser demo engine and its v0.4 history migration are retained. Existing local trade history is NOT automatically imported into a cloud account; a verified migration flow is still required.
 
@@ -58,7 +58,29 @@ Create a Twelve Data account, obtain an API key, enter it in the dashboard, and 
 
 ### Current release limitations
 - If Supabase credentials are not configured, registration/login remain visibly in setup-required mode; users can enter the local demo preview.
-- Authentication does not yet sync the existing local demo engine to cloud accounts. The schema is the foundation, not a completed cloud trading ledger.
+- The v0.5.1 update adds a per-user cloud demo-state row protected by Supabase Row Level Security. This is still a virtual demo ledger, not a broker account.
 - Deriv, Binance and OANDA adapters are architecture/planning only. No broker credentials, OAuth app IDs, token vault, order router, or live order execution are configured.
 - Live trading is disabled. Do not accept customer funds or enable live orders until broker integrations, security reviews, regulatory approvals and controlled testing are complete.
 - This static Vercel app cannot run a reliable always-on trading worker. A server-side execution service and monitoring are required.
+
+
+## v0.5.1 multi-user account isolation update
+- Added separate Live Market, Trading Bot, and Profile pages.
+- Added editable profile details, account logout, account-linked feedback, and password show/hide.
+- Demo state is stored under each authenticated Supabase user ID and synchronized to the `demo_state` table. Row Level Security restricts each user to their own row.
+- The old shared v0.4 browser demo state is never copied into signed-in accounts. Guest preview can still use the old browser history. Existing signed-in accounts without a cloud state start with a fresh $10,000 demo balance to prevent another account's trades from appearing.
+- Forex candles are requested through the authenticated `market-data` Supabase Edge Function. The Twelve Data secret stays in Supabase Edge Function Secrets; no key field is exposed in the app.
+
+### Upgrade an existing Supabase project
+1. Open Supabase → SQL Editor.
+2. Run `supabase/multi_user_upgrade.sql` from this ZIP once. This adds per-user demo state, feedback storage, safe owner-row visibility, and updates the new-user trigger. It does not delete existing profile or trading tables.
+3. Confirm your `platform_admins` table still contains your owner UID. The app only displays the owner instructions panel for that registered owner.
+4. Confirm the Edge Function named `market-data` is deployed and the `TWELVE_DATA_API_KEY` secret exists. The function must require a valid signed-in user and return Twelve Data candle JSON. Do not put the key in `supabase-config.js`.
+5. Keep your existing live `supabase-config.js` values. The ZIP's `supabase-config.js` is intentionally blank as a template; do not overwrite your configured project file with the blank template.
+6. Upload the updated `index.html`, `styles.css`, `app.js`, `auth.js`, and `sw.js` files to the root of the existing GitHub repository. Upload `supabase/multi_user_upgrade.sql` to the repository's `supabase` folder if you want to keep a copy. Do not replace your configured `supabase-config.js`.
+7. Wait for Vercel to deploy, then sign out and sign in again. Test with two different accounts. Each account should have its own $10,000 demo state, positions, and history.
+
+### Notes
+- Cloud demo state is user-isolated by Supabase Row Level Security. This is a demo ledger, not a broker account or a real-money balance.
+- A shared browser profile has one active Supabase session at a time. To test two accounts simultaneously, use separate browser profiles or one normal browser and one private/incognito session.
+- Existing shared local demo trades are not automatically assigned to an account because the old browser key did not record which signed-in user created them.

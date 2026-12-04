@@ -1,15 +1,21 @@
-' strict';
+'use strict';
+
+async function bootApp() {
+await (window.SEESEE_AUTH_READY || Promise.resolve(null));
 
 /*
- * See See Trading AI v0.4
+ * See See Trading AI v0.5
  * Rule-based automated PAPER trader. This is not a trained AI and never sends broker orders.
- * Crypto market data: public Binance REST polling (compatible with restricted mobile networks).
- * Fuseorex market data: Twelve Data API key supplied by the user.
+ * Crypto market data: public Binance REST polling.
+ * Forex market data: secured through the Supabase market-data Edge Function.
  */
 const START_BALANCE = 10000;
-const DAILY_LOSS_LIMIT_CASH = 1000; // User-confirmed $1,000 per local calendar day.
-const STORAGE_KEY = 'seeSeeTradingAIDemoV04';
-const LEGACY_KEYS = ['seeSeeTradingAIDemoV03', 'seeSeeTradingAIDemoV02'];
+const DAILY_LOSS_LIMIT_CASH = 1000;
+const BASE_STORAGE_KEY = 'seeSeeTradingAIDemoV05';
+const LEGACY_KEYS = ['seeSeeTradingAIDemoV04', 'seeSeeTradingAIDemoV03', 'seeSeeTradingAIDemoV02'];
+const supabaseClient = window.SEESEE_SUPABASE_CLIENT || null;
+const signedInUserId = window.SEESEE_AUTH_SESSION?.user?.id || null;
+const STORAGE_KEY = `${BASE_STORAGE_KEY}:${signedInUserId || 'guest'}`;
 const markets = [
   { symbol:'EUR/USD', cls:'Forex', provider:'EUR/USD', digits:5, quoteUSD:1, spreadBps:1.2 },
   { symbol:'GBP/USD', cls:'Forex', provider:'GBP/USD', digits:5, quoteUSD:1, spreadBps:1.5 },
@@ -26,27 +32,77 @@ const freshState = history => ({
   prices:{}, candles:{}, lastEntry:{}, dailyLockedDate:null, sessionStartedAt:new Date().toISOString(),
   archivedLegacyPositions:[]
 });
-let state, migrated = false;
-try {
+function hydrateState(saved) {
+  const base = freshState([]);
+  if (!saved || typeof saved !== 'object') return base;
+  return {
+    ...base,
+    ...saved,
+    balance: Number.isFinite(Number(saved.balance)) ? Number(saved.balance) : START_BALANCE,
+    positions: Array.isArray(saved.positions) ? saved.positions : [],
+    history: Array.isArray(saved.history) ? saved.history : [],
+    prices: {}, candles: {},
+    lastEntry: saved.lastEntry && typeof saved.lastEntry === 'object' ? saved.lastEntry : {},
+    archivedLegacyPositions: Array.isArray(saved.archivedLegacyPositions) ? saved.archivedLegacyPositions : []
+  };
+}
+let migrated = false;
+async function loadInitialState() {
+  // Signed-in users only load their own cloud row or their own UID-namespaced local backup.
+  if (signedInUserId && supabaseClient) {
+    try {
+      const { data, error } = await supabaseClient
+        .from('demo_state')
+        .select('state')
+        .eq('user_id', signedInUserId)
+        .maybeSingle();
+      if (error) console.warn('Could not load cloud demo state:', error.message);
+      if (data?.state) return hydrateState(data.state);
+    } catch (error) {
+      console.warn('Cloud demo state load failed:', error.message);
+    }
+  }
+
   const saved = localStorage.getItem(STORAGE_KEY);
-  if (saved) state = JSON.parse(saved);
-  else {
-    let legacy = null;
+  if (saved) {
+    try { return hydrateState(JSON.parse(saved)); } catch (_) {}
+  }
+
+  // The old v0.4 key was shared by browser accounts. It is only retained for guest preview;
+  // it is deliberately never copied into a signed-in user's account.
+  if (!signedInUserId) {
     for (const key of LEGACY_KEYS) {
       const raw = localStorage.getItem(key);
-      if (raw) { legacy = JSON.parse(raw); break; }
+      if (!raw) continue;
+      try {
+        const legacy = JSON.parse(raw);
+        if (legacy && Array.isArray(legacy.history)) {
+          const next = freshState(legacy.history);
+          next.archivedLegacyPositions = Array.isArray(legacy.positions) ? legacy.positions : [];
+          migrated = true;
+          return next;
+        }
+      } catch (_) {}
     }
-    if (legacy && Array.isArray(legacy.history)) {
-      state = freshState(legacy.history);
-      state.archivedLegacyPositions = Array.isArray(legacy.positions) ? legacy.positions : [];
-      migrated = true;
-    } else state = freshState([]);
   }
-} catch { state = freshState([]); }
-if (!state || !Array.isArray(state.history) || !Array.isArray(state.positions)) state = freshState([]);
-state.balance = Number.isFinite(state.balance) ? state.balance : START_BALANCE;
+  return freshState([]);
+}
+let state = await loadInitialState();
 state.candles ||= {}; state.prices ||= {}; state.lastEntry ||= {};
 state.dailyLockedDate ||= null;
+let cloudSaveTimer = null;
+let cloudSaveWarningShown = false;
+function cloudStateSnapshot() {
+  return {
+    balance: state.balance,
+    positions: state.positions,
+    history: state.history,
+    lastEntry: state.lastEntry,
+    dailyLockedDate: state.dailyLockedDate,
+    sessionStartedAt: state.sessionStartedAt,
+    archivedLegacyPositions: state.archivedLegacyPositions
+  };
+}
 let selected = 'EUR/USD', assetClass = 'Forex', autoTimer = null;
 let ws = null, feedStatus = {}, lastFeedUpdate = {}, fxTimer = null, refreshTimer = null;
 let lastProcessedCandle = {}, pendingEntries = {};
@@ -55,7 +111,34 @@ const bySymbol = s => markets.find(m => m.symbol === s);
 const currentPrice = s => Number(state.prices[s] || 0);
 const fmtPrice = (s,p) => Number(p || 0).toFixed(bySymbol(s).digits);
 const isFresh = s => !!lastFeedUpdate[s] && Date.now() - lastFeedUpdate[s] < (bySymbol(s).cls === 'Crypto' ? 90000 : 180000);
-function persist(){ localStorage.setItem(STORAGE_KEY,JSON.stringify(state)); }
+async function flushCloudState(){
+  if (!signedInUserId || !supabaseClient) return;
+  clearTimeout(cloudSaveTimer);
+  const { error } = await supabaseClient.from('demo_state').upsert({
+    user_id: signedInUserId,
+    state: cloudStateSnapshot(),
+    updated_at: new Date().toISOString()
+  }, { onConflict: 'user_id' });
+  if (error) throw error;
+}
+window.SEESEE_FLUSH_DEMO_STATE = flushCloudState;
+function persist(){
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (error) {
+    console.warn('Local demo backup could not be saved:', error.message);
+  }
+  if (!signedInUserId || !supabaseClient) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(async () => {
+    try { await flushCloudState(); }
+    catch (error) {
+      if (!cloudSaveWarningShown) {
+        cloudSaveWarningShown = true;
+        toast('Cloud account sync is not ready. Apply the multi-user SQL upgrade in Supabase.');
+        console.error('Cloud demo state save failed:', error.message);
+      }
+    }
+  }, 650);
+}
 function toast(msg){
   const el=document.createElement('div'); el.textContent=msg;
   el.style.cssText='position:fixed;bottom:18px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 28px);background:#20354c;color:white;border:1px solid #46627e;padding:11px 16px;border-radius:9px;z-index:30;font-size:12px;box-shadow:0 8px 30px #0008';
@@ -181,7 +264,7 @@ function renderMarkets(){
   const list=markets.filter(m=>m.cls===assetClass);
   if($('feedStatus')) $('feedStatus').textContent = [
     ...markets.filter(m=>m.cls==='Crypto').map(m=>feedStatus[m.symbol]||m.symbol+': connecting'),
-    ...markets.filter(m=>m.cls==='Forex').map(m=>feedStatus[m.symbol]||m.symbol+': waiting for Twelve Data key')
+    ...markets.filter(m=>m.cls==='Forex').map(m=>feedStatus[m.symbol]||m.symbol+': secure feed pending')
   ].join(' · ');
   $('marketList').innerHTML=list.map(m=>{
     const price=currentPrice(m.symbol),ready=price>0&&isFresh(m.symbol);
@@ -348,95 +431,60 @@ function connectCrypto(){
     if(document.visibilityState==='visible')refreshCrypto(false);
   },15000);
 }
-
 async function fetchTwelve(symbol, interval) {
-  const client = window.SEESEE_SUPABASE_CLIENT;
-
-  if (!client) {
-    throw new Error("Please sign in before loading forex data.");
+  if (!supabaseClient || !signedInUserId) {
+    throw new Error('Sign in to load the platform Forex feed.');
   }
-
-  const { data: sessionData, error: sessionError } =
-    await client.auth.getSession();
-
-  if (sessionError || !sessionData.session) {
-    throw new Error("Your login session has expired. Please sign in again.");
+  const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+  if (sessionError || !sessionData?.session) {
+    throw new Error('Your login session has expired. Please sign in again.');
   }
-
-  const url = new URL(
-    `${window.SEESEE_SUPABASE_URL}/functions/v1/market-data`
-  );
-
-  url.searchParams.set("symbol", symbol);
-  url.searchParams.set("interval", interval);
-
+  const url = new URL(`${window.SEESEE_SUPABASE_URL}/functions/v1/market-data`);
+  url.searchParams.set('symbol', symbol);
+  url.searchParams.set('interval', interval);
   const response = await fetch(url, {
     headers: {
-      "Authorization": `Bearer ${sessionData.session.access_token}`,
-      "apikey": window.SEESEE_SUPABASE_PUBLISHABLE_KEY
-    }
+      Authorization: `Bearer ${sessionData.session.access_token}`,
+      apikey: window.SEESEE_SUPABASE_PUBLISHABLE_KEY
+    },
+    cache: 'no-store'
   });
-
   const data = await response.json();
-
-  if (!response.ok) {
-    throw new Error(data.error || "Market data request failed.");
-  }
-
-  if (!Array.isArray(data.values)) {
-    throw new Error("Twelve Data did not return candles.");
-  }
-
+  if (!response.ok) throw new Error(data.error || `Market data request failed (${response.status}).`);
+  if (!Array.isArray(data.values)) throw new Error('Twelve Data did not return candles.');
   return data.values.reverse().map(x => ({
-    t: Date.parse(x.datetime),
-    o: +x.open,
-    h: +x.high,
-    l: +x.low,
-    c: +x.close,
-    v: +(x.volume || 0)
+    t: Date.parse(x.datetime), o: +x.open, h: +x.high,
+    l: +x.low, c: +x.close, v: +(x.volume || 0)
   }));
 }
-
-
 async function refreshForex(initial = false) {
   const fx = markets.filter(m => m.cls === 'Forex');
-
+  if (!signedInUserId) {
+    fx.forEach(m => feedStatus[m.symbol] = 'Sign in to use the platform Forex feed');
+    renderAll();
+    return;
+  }
   for (const m of fx) {
     try {
       const one = await fetchTwelve(m.provider, '1min');
-
       setCandles(m.symbol, '1m', one);
-      feedStatus[m.symbol] = 'Secure Twelve Data Forex feed';
+      feedStatus[m.symbol] = 'Secure platform Forex feed';
       lastFeedUpdate[m.symbol] = Date.now();
-
-      if (
-        initial ||
-        !state.candles[m.symbol]?.['15m']?.length ||
-        new Date().getMinutes() % 15 === 0
-      ) {
+      if (initial || !state.candles[m.symbol]?.['15m']?.length || new Date().getMinutes() % 15 === 0) {
         const f15 = await fetchTwelve(m.provider, '15min');
         setCandles(m.symbol, '15m', f15);
       }
-
-      if (
-        initial ||
-        !state.candles[m.symbol]?.['1h']?.length ||
-        new Date().getMinutes() === 0
-      ) {
+      if (initial || !state.candles[m.symbol]?.['1h']?.length || new Date().getMinutes() === 0) {
         const f1h = await fetchTwelve(m.provider, '1h');
         setCandles(m.symbol, '1h', f1h);
       }
-
       processMarketUpdate(m.symbol);
-
-    } catch (e) {
-      feedStatus[m.symbol] = 'Forex feed error: ' + e.message;
+    } catch (error) {
+      feedStatus[m.symbol] = 'Forex feed error: ' + error.message;
     }
   }
-
   renderAll();
 }
-
 function updateDailyLimitUi(){
   const select=$('dailyLimit');if(select)select.value='10';
   const note=document.createElement('small');note.id='dailyRiskLabel';note.className='hint';
@@ -446,14 +494,14 @@ function updateDailyLimitUi(){
 function exportHistory(){
   const rows=[['Closed','Pair','Side','Entry','Exit','P/L','Reason','Source','Horizon'],...state.history.map(t=>[t.closed,t.symbol,t.side,t.entry,t.exit,t.pnl,t.reason,t.source,t.horizon])];
   const csv=rows.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');
-  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='see-see-trading-ai-v04-history.csv';a.click();URL.revokeObjectURL(url);
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='see-see-trading-ai-v05-history.csv';a.click();URL.revokeObjectURL(url);
 }
 function newDemoSession(){
   if(!confirm('Start a new $10,000 demo session? Previous trade history will be preserved. Open positions will be closed and recorded.'))return;
   for(const p of [...state.positions])closePosition(p.id,'Closed at fresh-session reset',currentPrice(p.symbol));
   state.balance=START_BALANCE;state.sessionStartedAt=new Date().toISOString();state.dailyLockedDate=null;state.lastEntry={};
   $('autoToggle').checked=false;stopAuto();persist();renderAll();toast('Fresh $10,000 demo session started; all closed-trade history preserved.');
-x}
+}
 
 // UI wiring
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
@@ -471,7 +519,7 @@ $('resetBtn').textContent='New $10k session';$('resetBtn').addEventListener('cli
 $('exportBtn').addEventListener('click',exportHistory);
 updateDailyLimitUi();
 persist();renderAll();
-if(migrated)toast('v0.4 started with $10,000. Previous closed trade history was migrated; old open positions were archived.');
+if(migrated)toast('Guest preview migrated old closed history; old open positions were archived.');
 connectCrypto();
 refreshForex(true);
 fxTimer=setInterval(()=>refreshForex(false),60000);
@@ -479,3 +527,11 @@ refreshTimer=setInterval(()=>{markets.forEach(m=>{if(isFresh(m.symbol))managePos
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 window.addEventListener('resize',renderChart);
 window.addEventListener('beforeunload',()=>{stopAuto();if(cryptoPollTimer)clearInterval(cryptoPollTimer);if(ws)ws.close();});
+
+}
+
+bootApp().catch(error => {
+  console.error('See See Trading AI failed to start:', error);
+  const status = document.getElementById('feedStatus');
+  if (status) status.textContent = 'App startup error: ' + (error.message || 'Please refresh the page.');
+});
